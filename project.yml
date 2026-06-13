@@ -1,0 +1,128 @@
+name: Waki
+options:
+  bundleIdPrefix: com.waki
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: true
+  xcodeVersion: "16.0"
+
+# Common build settings injected via xcconfig.
+# Config/Shared.xcconfig optionally includes Config/Secrets.xcconfig (gitignored)
+# so your API keys never get committed.
+configFiles:
+  Debug: Config/Shared.xcconfig
+  Release: Config/Shared.xcconfig
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    CODE_SIGN_STYLE: Automatic
+    # Set this to your Apple Developer Team ID, or set it once in Xcode UI.
+    DEVELOPMENT_TEAM: ""
+    SWIFT_EMIT_LOC_STRINGS: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    GCC_C_LANGUAGE_STANDARD: gnu17
+    CLANG_ENABLE_OBJC_WEAK: YES
+
+targets:
+  # ---------------------------------------------------------------------------
+  # Main application
+  # ---------------------------------------------------------------------------
+  Waki:
+    type: application
+    platform: iOS
+    sources:
+      - path: Waki
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waki.Waki
+        PRODUCT_NAME: Waki
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Waki/App/Waki.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited)
+    info:
+      path: Waki/App/Info.plist
+    dependencies:
+      - target: WakiWidget
+      - target: WakiCameraCapture
+      - target: WakiNotificationService
+
+  # ---------------------------------------------------------------------------
+  # Widget / Live Activity (Dynamic Island) extension
+  # ---------------------------------------------------------------------------
+  WakiWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WakiWidget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waki.Waki.WakiWidget
+        PRODUCT_NAME: WakiWidget
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: WakiWidget/WakiWidget.entitlements
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: WakiWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Waki
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  # ---------------------------------------------------------------------------
+  # Locked Camera Capture extension (iOS 18, Camera Control launch)
+  # ---------------------------------------------------------------------------
+  WakiCameraCapture:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WakiCameraCapture
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waki.Waki.CameraCapture
+        PRODUCT_NAME: WakiCameraCapture
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: WakiCameraCapture/WakiCameraCapture.entitlements
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: WakiCameraCapture/Info.plist
+      properties:
+        CFBundleDisplayName: Waki
+        NSCameraUsageDescription: "Waki uses the camera to capture video from the Lock Screen."
+        NSMicrophoneUsageDescription: "Waki records audio together with Lock Screen video."
+        NSPhotoLibraryAddUsageDescription: "Waki can save captured clips to your photo library."
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.camera.lock-screen
+
+  # ---------------------------------------------------------------------------
+  # Notification Service Extension (rich remote push with mutable-content)
+  # ---------------------------------------------------------------------------
+  WakiNotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WakiNotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waki.Waki.NotificationService
+        PRODUCT_NAME: WakiNotificationService
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: WakiNotificationService/WakiNotificationService.entitlements
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: WakiNotificationService/Info.plist

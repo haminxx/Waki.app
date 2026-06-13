@@ -1,0 +1,17 @@
+// Shared build configuration for all Waki targets.
+//
+// Default values live here so the project always builds. Real secrets go in
+// Config/Secrets.xcconfig (gitignored), which is optionally included below and
+// overrides anything declared here.
+//
+// NOTE: xcconfig treats "//" as a comment. API keys normally contain only
+// [A-Za-z0-9-_], so this is safe, but never paste a value containing "//".
+
+LLM_PROVIDER = openai
+OPENAI_API_KEY =
+OPENAI_STT_MODEL = whisper-1
+OPENAI_LLM_MODEL = gpt-4o-mini
+
+// Optional local overrides (kept out of git). The "?" makes the include
+// non-fatal when the file is absent.
+#include? "Secrets.xcconfig"
