@@ -110,11 +110,12 @@ private struct ExpandedBottom: View {
     var body: some View {
         switch state.phase {
         case .recording:
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
                 LiveWaveformBars()
-                    .frame(width: 72, height: 22)
-                Spacer(minLength: 8)
+                    .frame(width: 56, height: 22)
+                Spacer(minLength: 4)
                 CaptureActionButtons(selected: state.selectedAction)
+                StopButton()
             }
         case .processing:
             HStack(spacing: 8) {

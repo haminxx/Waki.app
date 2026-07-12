@@ -65,6 +65,8 @@ final class CaptureCoordinator {
             let authorized = await CaptureAuthorization.requestAll()
             guard authorized else {
                 print("[Capture] Speech/mic authorization denied")
+                await liveActivity.end()
+                setPhase(.idle)
                 return
             }
             do {
@@ -72,12 +74,16 @@ final class CaptureCoordinator {
                 recordingURL = url
                 isRecordingAudio = true
                 setPhase(.recording)
+                // Adopt any Island already started by the Action Button intent,
+                // then keep it in sync with live STT.
+                liveActivity.adoptExistingIfNeeded()
                 liveActivity.start(phase: .recording)
                 partialTranscriber.startPolling(fileURL: url)
                 startTranscriptPolling()
             } catch {
                 isRecordingAudio = false
                 setPhase(.idle)
+                await liveActivity.end()
                 print("[Capture] Failed to start audio recording: \(error)")
             }
         }
@@ -113,10 +119,12 @@ final class CaptureCoordinator {
         }
     }
 
-    // MARK: Video capture (Camera Control)
+    // MARK: Video capture (Camera Control / Camera tab)
 
     func handleCapturedVideo(at url: URL, duration: TimeInterval) {
-        process(videoURL: url, duration: duration, action: nil)
+        // Surface processing on the Dynamic Island while STT + LLM run on the clip.
+        liveActivity.start(phase: .processing)
+        process(videoURL: url, duration: duration, action: CaptureActionBridge.shared.selectedAction)
     }
 
     // MARK: Pipeline routing
@@ -163,12 +171,16 @@ final class CaptureCoordinator {
     }
 
     private func routeAction(_ action: CaptureAction?, note: MemoNote, input: PipelineInput) async {
+        var scheduledTimedAlert = false
+
         switch action {
         case .reminder:
             await NotificationManager.shared.scheduleReminder(
-                title: note.summary,
-                transcript: note.transcript
+                title: note.summary.isEmpty ? "Waki Reminder" : note.summary,
+                transcript: note.transcript,
+                mediaURL: note.mediaURL
             )
+            scheduledTimedAlert = true
         case .todo:
             note.noteKind = .checklist
             if note.checklistItems.isEmpty, !note.transcript.isEmpty {
@@ -186,7 +198,26 @@ final class CaptureCoordinator {
             }
         }
 
-        if case .video = input, UserPreferences.richNotificationsEnabled {
+        // When speech mentions a time ("at 3pm", "tomorrow morning", …), schedule
+        // a rich notification that fires then — with the looping video attached.
+        let timeSource = [note.transcript, note.summary]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+
+        if !scheduledTimedAlert, NotificationManager.mentionsFutureTime(in: timeSource) {
+            await NotificationManager.shared.scheduleTimedRichNotificationIfNeeded(
+                title: note.summary.isEmpty ? "Waki Reminder" : String(note.summary.prefix(80)),
+                body: note.transcript.isEmpty
+                    ? "Time mentioned in your capture."
+                    : String(note.transcript.prefix(200)),
+                transcript: timeSource,
+                mediaURL: note.mediaURL
+            )
+            scheduledTimedAlert = true
+        }
+
+        if !scheduledTimedAlert, case .video = input, UserPreferences.richNotificationsEnabled {
+            // No time mentioned — still confirm the capture with a short rich alert.
             await NotificationManager.shared.scheduleRichMediaNotification(
                 title: "Capture ready",
                 body: note.summary.isEmpty ? "Your video note is saved." : note.summary,

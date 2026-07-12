@@ -9,11 +9,16 @@ struct MainTabView: View {
 
             Group {
                 switch tab {
-                case .notes: FeedView()
-                case .settings: PreferencesView()
+                case .notes:
+                    FeedView(selectedTab: $tab)
+                case .camera:
+                    CameraView(embedded: true)
+                case .settings:
+                    PreferencesView()
                 }
             }
-            .padding(.bottom, 72)
+            // Camera is full-bleed under the tab bar; other tabs keep content clear.
+            .padding(.bottom, tab == .camera ? 0 : 72)
 
             LiquidGlassTabBar(selection: $tab)
         }

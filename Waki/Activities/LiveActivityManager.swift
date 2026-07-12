@@ -11,12 +11,25 @@ final class LiveActivityManager {
 
     var isActive: Bool { activity != nil }
 
+    /// Adopts an activity that may already have been started by
+    /// `RecordingActivityBootstrap` inside the Action Button intent.
+    func adoptExistingIfNeeded() {
+        guard activity == nil else { return }
+        if let existing = Activity<RecordingActivityAttributes>.activities.first {
+            activity = existing
+            startedAt = existing.content.state.startedAt
+        }
+    }
+
     /// Starts a new Live Activity in the given phase (typically `.recording`).
     func start(phase: CapturePhase, selectedAction: CaptureAction? = nil) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             print("[LiveActivity] Live Activities are disabled by the user.")
             return
         }
+
+        adoptExistingIfNeeded()
+
         guard activity == nil else {
             update(phase: phase, selectedAction: selectedAction)
             return
@@ -46,6 +59,7 @@ final class LiveActivityManager {
         transcript: String? = nil,
         selectedAction: CaptureAction? = nil
     ) {
+        adoptExistingIfNeeded()
         guard let activity else {
             if phase == .recording { start(phase: phase, selectedAction: selectedAction) }
             return
@@ -67,7 +81,11 @@ final class LiveActivityManager {
 
     /// Ends and dismisses the current activity.
     func end() async {
-        guard let activity else { return }
+        adoptExistingIfNeeded()
+        guard let activity else {
+            RecordingActivityBootstrap.endAll()
+            return
+        }
         await activity.end(nil, dismissalPolicy: .immediate)
         self.activity = nil
     }

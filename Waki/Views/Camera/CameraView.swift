@@ -1,11 +1,13 @@
 import SwiftUI
 import AVKit
 
-/// Full-bleed camera capture screen. Shown as the center tab or from Camera Control.
+/// Full-bleed camera capture screen. Center tab of the app, and the destination
+/// when opening via the Camera tile or Camera Control hardware.
 struct CameraView: View {
     var embedded: Bool = false
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(CaptureCoordinator.self) private var capture
     @State private var model = CameraViewModel()
 
     var body: some View {
@@ -25,6 +27,11 @@ struct CameraView: View {
             }
 
             controlsOverlay
+
+            if capture.phase == .processing || capture.phase == .saved {
+                processingBanner
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
         .statusBarHidden()
         .task { await model.onAppear() }
@@ -32,6 +39,7 @@ struct CameraView: View {
         .onChange(of: model.didFinish) { _, finished in
             if finished && !embedded { dismiss() }
         }
+        .animation(Motion.standard, value: capture.phase)
     }
 
     // MARK: Overlay
@@ -40,11 +48,20 @@ struct CameraView: View {
         VStack {
             topBar
             Spacer()
-            shutter
+            VStack(spacing: 12) {
+                Text("Speak while recording — Waki summarizes your voice with the video loop.")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                    .opacity(model.isRecording ? 1 : 0.55)
+
+                shutter
+            }
         }
         .padding(.horizontal, 24)
         .padding(.top, 8)
-        .padding(.bottom, 36)
+        .padding(.bottom, embedded ? 96 : 36)
     }
 
     private var topBar: some View {
@@ -58,6 +75,10 @@ struct CameraView: View {
                         .liquidGlass(cornerRadius: 20)
                 }
                 .buttonStyle(.plain)
+            } else {
+                Text("Camera")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
             }
 
             Spacer()
@@ -97,13 +118,35 @@ struct CameraView: View {
         .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
     }
 
+    private var processingBanner: some View {
+        VStack {
+            HStack(spacing: 8) {
+                if capture.phase == .processing {
+                    ProgressView().tint(.white)
+                    Text("Summarizing voice + saving loop…")
+                } else {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.Palette.liveGreen)
+                    Text("Saved — revisit from Notes")
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .liquidGlass(cornerRadius: 16)
+            .padding(.top, 56)
+            Spacer()
+        }
+    }
+
     private var permissionDenied: some View {
         VStack(spacing: 12) {
             Image(systemName: "video.slash.fill")
                 .font(.system(size: 40))
                 .foregroundStyle(.white.opacity(0.7))
             Text("Camera & microphone access needed")
-                .font(Theme.Typography.headline)
+                .font(Theme.Typography.title)
                 .foregroundStyle(.white)
             Text("Enable access in Settings to capture video notes.")
                 .font(Theme.Typography.caption)
@@ -118,5 +161,6 @@ struct CameraView: View {
 }
 
 #Preview {
-    CameraView()
+    CameraView(embedded: true)
+        .environment(CaptureCoordinator.shared)
 }
