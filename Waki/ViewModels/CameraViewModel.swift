@@ -45,6 +45,12 @@ final class CameraViewModel {
         }
     }
 
+    /// Starts recording if idle — used by Camera Control auto-start.
+    func startRecordingImmediately() {
+        guard !isRecording else { return }
+        startRecording()
+    }
+
     private func startRecording() {
         cameraSession.startRecording { [weak self] result in
             guard let self else { return }
@@ -65,6 +71,11 @@ final class CameraViewModel {
         case .success(let clip):
             coordinator.handleCapturedVideo(at: clip.url, duration: clip.duration)
             didFinish = true
+            // Embedded camera tab stays open after a capture so the user can shoot again.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                resetFinished()
+            }
         case .failure(let error):
             print("[Camera] Recording failed: \(error)")
         }

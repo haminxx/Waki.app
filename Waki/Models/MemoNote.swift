@@ -67,6 +67,24 @@ extension MemoNote {
     var hasVideo: Bool { mediaKind == .video && mediaURL != nil }
     var hasAudio: Bool { mediaKind == .audio && mediaURL != nil }
 
+    /// Compact preview for the Dynamic Island notes list.
+    var islandPreview: IslandNotePreview {
+        let rawTitle = summary.isEmpty ? transcript : summary
+        let cleaned = rawTitle
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "*", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return IslandNotePreview(
+            id: id,
+            title: cleaned,
+            detail: transcript,
+            hasVideo: hasVideo,
+            hasAudio: hasAudio,
+            mediaPath: hasAudio ? mediaPath : nil,
+            createdAt: createdAt
+        )
+    }
+
     /// Number of completed checklist items, for progress display.
     var completedCount: Int { checklistItems.filter(\.isDone).count }
 

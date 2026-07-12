@@ -19,19 +19,23 @@ struct RecordingActivityAttributes: ActivityAttributes {
         var selectedAction: CaptureAction?
         /// When the recording started, for the elapsed-time view.
         var startedAt: Date
+        /// Recent notes shown when the minimized Island is long-pressed / expanded.
+        var recentNotes: [IslandNotePreview]
 
         init(
             phase: CapturePhase,
             summaryPreview: String? = nil,
             transcriptPreview: String? = nil,
             selectedAction: CaptureAction? = nil,
-            startedAt: Date = .now
+            startedAt: Date = .now,
+            recentNotes: [IslandNotePreview] = []
         ) {
             self.phase = phase
             self.summaryPreview = summaryPreview
             self.transcriptPreview = transcriptPreview
             self.selectedAction = selectedAction
             self.startedAt = startedAt
+            self.recentNotes = recentNotes
         }
     }
 

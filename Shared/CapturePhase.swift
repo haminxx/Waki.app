@@ -8,6 +8,8 @@ enum CapturePhase: String, Codable, Hashable, Sendable {
     case recording
     case processing
     case saved
+    /// Compact Island stays alive; long-press expands to the notes list.
+    case notes
 
     var title: String {
         switch self {
@@ -15,6 +17,7 @@ enum CapturePhase: String, Codable, Hashable, Sendable {
         case .recording: "Recording"
         case .processing: "Synthesizing"
         case .saved: "Saved"
+        case .notes: "Notes"
         }
     }
 }

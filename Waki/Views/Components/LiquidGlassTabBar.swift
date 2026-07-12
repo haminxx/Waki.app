@@ -1,11 +1,12 @@
 import SwiftUI
 
 enum AppTab: Hashable, CaseIterable {
-    case notes, settings
+    case notes, camera, settings
 
     var icon: String {
         switch self {
         case .notes: "note.text.badge.plus"
+        case .camera: "camera.fill"
         case .settings: "slider.horizontal.3"
         }
     }
@@ -13,12 +14,14 @@ enum AppTab: Hashable, CaseIterable {
     var label: String {
         switch self {
         case .notes: "Notes"
+        case .camera: "Camera"
         case .settings: "Settings"
         }
     }
 }
 
-/// LiveNote-style glass pill tab bar: two tabs, dark inner selection pill, green active icon.
+/// Glass pill tab bar with Notes / Camera / Settings. Camera is the center tab
+/// so the Action Button camera path and in-app shutter land on the same screen.
 struct LiquidGlassTabBar: View {
     @Binding var selection: AppTab
     @Namespace private var ns
@@ -38,12 +41,13 @@ struct LiquidGlassTabBar: View {
                         .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5)
                 )
         }
-        .padding(.horizontal, 48)
+        .padding(.horizontal, 28)
         .padding(.bottom, 8)
     }
 
     private func tabButton(_ tab: AppTab) -> some View {
         let selected = selection == tab
+        let isCamera = tab == .camera
         return Button {
             withAnimation(.spring(duration: 0.35, bounce: 0.18)) { selection = tab }
         } label: {
@@ -52,10 +56,10 @@ struct LiquidGlassTabBar: View {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(Theme.Palette.tabSelection)
                         .matchedGeometryEffect(id: "tab", in: ns)
-                        .frame(width: 56, height: 44)
+                        .frame(width: isCamera ? 64 : 56, height: 44)
                 }
                 Image(systemName: tab.icon)
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: isCamera ? 22 : 20, weight: .medium))
                     .foregroundStyle(selected ? Theme.Palette.liveGreen : Theme.Palette.secondaryText)
             }
             .frame(maxWidth: .infinity)

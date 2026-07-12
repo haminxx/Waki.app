@@ -52,6 +52,29 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited)
     info:
       path: Waki/App/Info.plist
+      properties:
+        CFBundleDisplayName: Waki
+        CFBundleName: Waki
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIRequiresFullScreen: true
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        UIBackgroundModes:
+          - audio
+        NSMicrophoneUsageDescription: "Waki records your voice from the Action Button to turn speech into notes."
+        NSSpeechRecognitionUsageDescription: "Waki transcribes your voice in real time so the Dynamic Island can show what you said."
+        NSCameraUsageDescription: "Waki records video notes that become looping clips paired with AI summaries."
+        NSPhotoLibraryAddUsageDescription: "Waki can save captured clips to your photo library."
+        CFBundleURLTypes:
+          - CFBundleURLName: com.waki.Waki
+            CFBundleURLSchemes:
+              - waki
+        OpenAIAPIKey: $(OPENAI_API_KEY)
+        LLMProvider: $(LLM_PROVIDER)
+        OpenAISTTModel: $(OPENAI_STT_MODEL)
+        OpenAILLMModel: $(OPENAI_LLM_MODEL)
     dependencies:
       - target: WakiWidget
       - target: WakiCameraCapture
@@ -90,6 +113,9 @@ targets:
     platform: iOS
     sources:
       - path: WakiCameraCapture
+      - path: Shared/AppGroup.swift
+      - path: Shared/AppNavigationBridge.swift
+      - path: Shared/WakiCaptureIntent.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waki.Waki.CameraCapture

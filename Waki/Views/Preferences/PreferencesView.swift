@@ -79,6 +79,13 @@ struct PreferencesView: View {
                 SettingsInsetDivider()
                 SettingsToggleRow(icon: "photo.on.rectangle.angled", iconColor: .purple, title: "Rich Media Alerts", isOn: $richNotificationsEnabled)
                 SettingsInsetDivider()
+                SettingsRow(
+                    icon: "bell.badge",
+                    iconColor: Theme.Palette.processing,
+                    title: "Timed Alerts",
+                    value: "From speech"
+                )
+                SettingsInsetDivider()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Lock Screen Style")
                         .font(.subheadline)

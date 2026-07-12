@@ -1,44 +1,80 @@
 import SwiftUI
 import SwiftData
 
-/// LiveNote-style home: live status bar, main todo/memo card, mode toggle, action tiles.
+/// Home: live status, active todo/memo card, and a capture library so users can
+/// revisit summarized notes with their looping video clips.
 struct FeedView: View {
+    @Binding var selectedTab: AppTab
+    @Binding var focusNoteID: UUID?
+
     @Environment(\.modelContext) private var modelContext
     @Environment(CaptureCoordinator.self) private var capture
     @Query(sort: \MemoNote.createdAt, order: .reverse) private var notes: [MemoNote]
     @State private var model = FeedViewModel()
-    @State private var showCamera = false
+    @State private var path = NavigationPath()
 
     private var isLive: Bool {
         capture.isRecordingAudio || UserPreferences.showTodoLiveActivity && model.activeTodo(from: notes) != nil
     }
 
+    /// Captures that have media or a synthesized summary worth revisiting.
+    private var libraryNotes: [MemoNote] {
+        notes.filter { $0.hasVideo || $0.hasAudio || !$0.summary.isEmpty || !$0.transcript.isEmpty }
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                LiveStatusBar(
-                    isLive: isLive,
-                    elapsed: Date.now.timeIntervalSince(model.sessionStartedAt),
-                    onRefresh: { model.sessionStartedAt = .now }
-                )
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(spacing: 14) {
+                    LiveStatusBar(
+                        isLive: isLive,
+                        elapsed: Date.now.timeIntervalSince(model.sessionStartedAt),
+                        onRefresh: { model.sessionStartedAt = .now }
+                    )
 
-                if capture.phase == .processing || capture.phase == .saved {
-                    captureBanner
+                    if capture.phase == .processing || capture.phase == .saved {
+                        captureBanner
+                    }
+
+                    mainCard
+
+                    ModeToggle(mode: $model.mode)
+
+                    actionTiles
+
+                    if !libraryNotes.isEmpty {
+                        capturesSection
+                    }
                 }
-
-                mainCard
-
-                ModeToggle(mode: $model.mode)
-
-                actionTiles
+                .padding(.horizontal, Theme.Layout.screenPadding)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
             }
-            .padding(.horizontal, Theme.Layout.screenPadding)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
+            .scrollIndicators(.hidden)
+            .navigationBarHidden(true)
+            .navigationDestination(for: UUID.self) { id in
+                if let note = notes.first(where: { $0.id == id }) {
+                    NoteDetailView(note: note)
+                } else {
+                    Text("Note unavailable")
+                        .foregroundStyle(Theme.Palette.secondaryText)
+                }
+            }
         }
-        .scrollIndicators(.hidden)
-        .fullScreenCover(isPresented: $showCamera) {
-            CameraView()
+        .onChange(of: focusNoteID) { _, id in
+            guard let id else { return }
+            path.append(id)
+            focusNoteID = nil
+        }
+        .onChange(of: notes.count) { _, _ in
+            capture.refreshIslandNotes()
+        }
+        .onAppear {
+            capture.refreshIslandNotes()
+            if let id = focusNoteID {
+                path.append(id)
+                focusNoteID = nil
+            }
         }
     }
 
@@ -184,8 +220,10 @@ struct FeedView: View {
     private var actionTiles: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 10) {
-                ActionTile(title: "Photo", subtitle: "Select", systemImage: "camera.fill") {
-                    showCamera = true
+                ActionTile(title: "Camera", subtitle: "Record", systemImage: "camera.fill") {
+                    withAnimation(.spring(duration: 0.35, bounce: 0.18)) {
+                        selectedTab = .camera
+                    }
                 }
                 .frame(height: 110)
 
@@ -217,21 +255,111 @@ struct FeedView: View {
         .liveCard(radius: Theme.Layout.tileRadius)
     }
 
+    // MARK: Captures library
+
+    private var capturesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Captures")
+                .font(Theme.Typography.section)
+                .foregroundStyle(Theme.Palette.secondaryText)
+                .textCase(.uppercase)
+                .padding(.top, 4)
+
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 10),
+                    GridItem(.flexible(), spacing: 10)
+                ],
+                spacing: 10
+            ) {
+                ForEach(libraryNotes, id: \.id) { note in
+                    NavigationLink(value: note.id) {
+                        CaptureCard(note: note)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     private var captureBanner: some View {
         HStack(spacing: 8) {
             if capture.phase == .processing {
                 ProgressView().tint(Theme.Palette.processing)
-                Text("Synthesizing…")
+                Text(capture.liveTranscript.isEmpty ? "Synthesizing…" : "Synthesizing…")
             } else {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.Palette.liveGreen)
-                Text("Saved")
+                Text(capture.lastSavedSummary.map { String($0.prefix(48)) } ?? "Saved")
+                    .lineLimit(1)
             }
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(Theme.Palette.primaryText)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .liveCard(radius: 12)
+    }
+}
+
+// MARK: - Capture card
+
+private struct CaptureCard: View {
+    let note: MemoNote
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            mediaThumb
+                .frame(height: 120)
+                .frame(maxWidth: .infinity)
+                .clipped()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(previewTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.primaryText)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Theme.Palette.tertiaryText)
+            }
+            .padding(10)
+        }
+        .liveCard(radius: Theme.Layout.tileRadius)
+    }
+
+    @ViewBuilder
+    private var mediaThumb: some View {
+        if note.hasVideo, let url = note.mediaURL {
+            LoopingVideoPlayer(url: url)
+        } else if note.hasAudio {
+            ZStack {
+                Theme.Palette.cardElevated
+                Image(systemName: "waveform")
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundStyle(Theme.Palette.liveGreen)
+            }
+        } else {
+            ZStack {
+                Theme.Palette.cardElevated
+                Image(systemName: note.noteKind == .checklist ? "checklist" : "note.text")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(Theme.Palette.secondaryText)
+            }
+        }
+    }
+
+    private var previewTitle: String {
+        if !note.summary.isEmpty {
+            return note.summary
+                .replacingOccurrences(of: "**", with: "")
+                .replacingOccurrences(of: "*", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if !note.transcript.isEmpty { return note.transcript }
+        return note.hasVideo ? "Video note" : "Voice note"
     }
 }
 
@@ -273,7 +401,7 @@ private struct TodoRow: View {
 }
 
 #Preview {
-    FeedView()
+    FeedView(selectedTab: .constant(.notes), focusNoteID: .constant(nil))
         .environment(CaptureCoordinator.shared)
         .modelContainer(WakiModelContainer.preview())
         .background(Theme.Palette.background)

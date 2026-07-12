@@ -127,27 +127,66 @@ Waki/
   App/            WakiApp entry point, Info.plist, entitlements
   Models/         SwiftData models (MemoNote, NoteKind, ChecklistItem)
   ViewModels/     FeedViewModel, CameraViewModel
-  Views/          Feed/, Camera/, Components/
+  Views/          Feed/, Camera/, Preferences/, Components/
   Capture/        AudioRecorder, CameraSession, CaptureCoordinator
   Pipeline/       MediaProcessor, STT/LLM services + OpenAI providers
   Intents/        App Shortcuts provider
   Activities/     LiveActivityManager
+  Services/       NotificationManager, UserPreferences
   Persistence/    ModelContainer setup
-  Utilities/      Theme, Animations, AppGroup
+  Utilities/      Theme, Animations
   Resources/      Assets.xcassets
-Shared/           RecordingActivityAttributes, intents, CaptureCommandBridge
+Shared/           RecordingActivityAttributes, intents, CaptureCommandBridge,
+                  RecordingActivityBootstrap (cold-start Island)
 WakiWidget/       Live Activity / Dynamic Island UI
 WakiCameraCapture/ Locked Camera Capture extension
+WakiNotificationService/ Rich push attachment downloader
 Config/           xcconfig (Shared + Secrets)
 ```
 
 ---
 
-## 5. Status / known limitations
+## 5. How the headline flows work
 
-- Authored on Windows; **not yet compiled**. Do your first build in Xcode and
-  expect to iterate on a few SDK details (especially the Locked Camera Capture
-  extension, which is the most hardware/provisioning-sensitive piece).
-- Live Activities, the Action Button, Camera Control and Locked Camera Capture
-  require a physical device.
+### Action Button → Dynamic Island → note
+
+1. In **Settings → Action Button**, choose **Shortcut → Hold to Record with Waki**.
+2. **Press** the Action Button to start recording (Island expands with live STT +
+   Reminder / Task / Request + **Save**).
+3. **Press again** (or tap **Save** on the Island) to stop — Waki saves the audio
+   and summarizes it in the same step.
+4. Tap / long-press the **minimized Island** to expand your **notes list**:
+   summarized text on the left, **▶** on the right to play the voice memo.
+
+> iOS does not expose continuous Action Button finger-down / finger-up to apps.
+> Press = begin hold, press again = release / save. The Island **Save** control
+> does the same.
+
+### Camera Control → Camera tab → record now
+
+1. In **Settings → Camera → Camera Control**, choose **Waki** (iPhone 16+).
+2. Press Camera Control: Waki opens on the **Camera** tab and **starts recording immediately**.
+3. Speak while recording. Stop to save a muted looping `.mp4` + AI summary.
+4. If speech mentions a time, a rich notification is scheduled with that looping clip.
+
+Lock Screen launches still hand off into the same Camera tab + auto-record path.
+
+### Time mentioned → rich notification
+
+If the transcript/summary contains a parseable time (“at 3pm”, “tomorrow at
+noon”), Waki schedules a **time-sensitive local notification** for that moment
+with the looping video attached (expanded notification shows the clip). Toggle
+**Rich Media Alerts** under Settings.
+
+---
+
+## 6. Status / known limitations
+
+- Authored cross-platform; **build on macOS with Xcode 16+**. Expect a first-pass
+  device build to surface provisioning details (especially Locked Camera Capture).
+- Live Activities, Action Button, Camera Control, and Locked Camera Capture need
+  a physical iPhone on iOS 18+.
+- Notification “video loops” use the muted mp4 attachment; iOS banners show a
+  poster frame and play the clip when expanded (true GIF looping in banners is
+  not supported by the system).
 - DX/AX "Walkie-Talkie" mode from the PRD is intentionally **out of scope**.

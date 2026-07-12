@@ -17,7 +17,7 @@ enum WidgetTheme {
         switch phase {
         case .idle, .recording: recording
         case .processing: processing
-        case .saved: success
+        case .saved, .notes: success
         }
     }
 
@@ -27,6 +27,7 @@ enum WidgetTheme {
         case .recording: "mic.fill"
         case .processing: "sparkles"
         case .saved: "checkmark.circle.fill"
+        case .notes: "list.bullet"
         }
     }
 }

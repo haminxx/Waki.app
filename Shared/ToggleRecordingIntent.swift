@@ -1,38 +1,50 @@
 import Foundation
 import AppIntents
+import ActivityKit
 
-/// The Action Button entry point. Pressing the Action Button (assigned to this
-/// app's shortcut) toggles background audio capture:
-///   - 1st press: start recording + spawn the Live Activity
-///   - 2nd press: stop recording + run the processing pipeline
+/// Action Button entry — press-to-talk style:
+///   - Press while idle: expand Island + start recording (hold session)
+///   - Press again while recording ("let go"): stop, save audio, summarize
 ///
-/// Conforms to `LiveActivityIntent` so it can start/update the Live Activity
-/// even when the app is in the background. Compiled into both the app and widget
-/// targets; the real work is dispatched through `CaptureCommandBridge`.
+/// iOS Action Button → Shortcut cannot report continuous finger-down / finger-up,
+/// so the second press is the release signal (same as the Island Stop control).
 struct ToggleRecordingIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Start or Stop Waki Recording"
-    static var description = IntentDescription("Toggles a Waki voice memo and its Live Activity.")
+    static var title: LocalizedStringResource = "Hold to Record with Waki"
+    static var description = IntentDescription(
+        "Press to start a voice note; press again to stop, save, and summarize."
+    )
 
-    /// Keep the work in our own process (don't force the UI to the foreground).
     static var openAppWhenRun: Bool = false
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        CaptureCommandBridge.shared.send(.toggleAudio)
+        if isAlreadyRecording {
+            // Release → stop recording, then coordinator saves + summarizes.
+            CaptureCommandBridge.shared.send(.stopAudio)
+        } else {
+            // Press / begin hold → illuminate Island and start mic immediately.
+            RecordingActivityBootstrap.ensureRecordingPresented()
+            CaptureCommandBridge.shared.send(.startAudio)
+        }
         return .result()
+    }
+
+    private var isAlreadyRecording: Bool {
+        Activity<RecordingActivityAttributes>.activities.contains { activity in
+            activity.content.state.phase == .recording
+        }
     }
 }
 
-/// A distinct "stop" intent used by the Dynamic Island's stop button. Toggling
-/// while recording stops; this reuses the same bridge command.
+/// Island Stop control — same as releasing the Action Button hold.
 struct StopRecordingIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Stop Waki Recording"
-    static var description = IntentDescription("Stops the current Waki recording and synthesizes a note.")
+    static var description = IntentDescription("Stops recording and saves a summarized voice note.")
     static var openAppWhenRun: Bool = false
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        CaptureCommandBridge.shared.send(.toggleAudio)
+        CaptureCommandBridge.shared.send(.stopAudio)
         return .result()
     }
 }
