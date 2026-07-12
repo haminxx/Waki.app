@@ -136,8 +136,8 @@ final class LiveActivityManager {
     private func scheduleNotesDismiss() {
         notesDismissTask?.cancel()
         notesDismissTask = Task {
-            // Keep the compact Island around so the user can long-press for notes.
-            try? await Task.sleep(for: .seconds(120))
+            // Keep the compact Island available so a tap/long-press can show notes + play.
+            try? await Task.sleep(for: .seconds(3600))
             guard !Task.isCancelled else { return }
             await end()
         }

@@ -150,16 +150,17 @@ Config/           xcconfig (Shared + Secrets)
 
 ### Action Button → Dynamic Island → note
 
-1. In **Settings → Action Button**, choose **Shortcut → Start Waki Recording**.
-2. Press the Action Button once: the Dynamic Island expands with live STT plus
-   Reminder / Task / Request / Stop controls.
-3. Press again (or Stop): audio is transcribed (Whisper), summarized by the LLM,
-   and saved as a `MemoNote`.
-4. The Island stays compact afterward — **long-press / hold** the minimized
-   Island to expand and see your **notes list**; tap a row to open that note.
+1. In **Settings → Action Button**, choose **Shortcut → Hold to Record with Waki**.
+2. **Press** the Action Button to start recording (Island expands with live STT +
+   Reminder / Task / Request + **Save**).
+3. **Press again** (or tap **Save** on the Island) to stop — Waki saves the audio
+   and summarizes it in the same step.
+4. Tap / long-press the **minimized Island** to expand your **notes list**:
+   summarized text on the left, **▶** on the right to play the voice memo.
 
-> iOS Action Button → Shortcut is a single activation, not a continuous hold.
-> The Island is the extended “hold” surface while you speak.
+> iOS does not expose continuous Action Button finger-down / finger-up to apps.
+> Press = begin hold, press again = release / save. The Island **Save** control
+> does the same.
 
 ### Camera Control → Camera tab → record now
 

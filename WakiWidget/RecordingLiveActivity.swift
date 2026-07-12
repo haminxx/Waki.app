@@ -3,9 +3,11 @@ import WidgetKit
 import ActivityKit
 import AppIntents
 
-/// Dynamic Island for Action Button voice capture + long-press notes list.
-/// Compact/minimal = status glyph; long-press expands to action buttons (while
-/// recording) or the recent notes list (after save / idle notes mode).
+/// Dynamic Island for Action Button push-to-talk + notes list with ▶ playback.
+///
+/// - Tap / long-press the **minimized** Island → expands to summarized notes;
+///   each row shows summary text and a play control for the voice memo.
+/// - Action Button press → start recording; press again (release) → save + summarize.
 struct RecordingLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RecordingActivityAttributes.self) { context in
@@ -57,11 +59,11 @@ struct RecordingLiveActivity: Widget {
             TranscriptPreview(text: state.transcriptPreview)
                 .padding(.horizontal, 4)
         case .notes, .saved, .idle:
-            Text(state.phase == .notes ? "Your notes" : state.phase.title)
+            Text("Notes")
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(WidgetTheme.primaryText)
         case .processing:
-            Text(state.phase.title)
+            Text("Saving & summarizing…")
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(WidgetTheme.primaryText)
         }
@@ -86,7 +88,7 @@ private struct TranscriptPreview: View {
 
     private var displayText: String {
         guard let text, !text.isEmpty else {
-            return "Listening…"
+            return "Listening… press Action Button again to save"
         }
         return text
     }
@@ -125,8 +127,8 @@ private struct CompactTrailing: View {
                 .font(.system(size: 14, weight: .black))
                 .foregroundStyle(WidgetTheme.success)
         case .notes, .idle:
-            Text("\(min(state.recentNotes.count, 9))")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
+            Image(systemName: "list.bullet")
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(WidgetTheme.secondaryText)
         }
     }
@@ -138,19 +140,22 @@ private struct ExpandedBottom: View {
     var body: some View {
         switch state.phase {
         case .recording:
-            // Background action buttons while the Island is expanded during capture.
             HStack(alignment: .center, spacing: 10) {
                 LiveWaveformBars()
                     .frame(width: 48, height: 22)
+                Text("Release")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(WidgetTheme.secondaryText)
                 Spacer(minLength: 4)
                 CaptureActionButtons(selected: state.selectedAction)
-                StopButton()
+                // “Let go” control — stops, saves audio, and summarizes.
+                StopButton(label: "Save")
             }
         case .processing:
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
                     .foregroundStyle(WidgetTheme.processing)
-                Text("Synthesizing your note…")
+                Text("Saving audio & summarizing…")
                     .font(.footnote)
                     .foregroundStyle(WidgetTheme.secondaryText)
             }
@@ -159,7 +164,7 @@ private struct ExpandedBottom: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(WidgetTheme.success)
-                    Text(state.summaryPreview ?? "Saved to Waki")
+                    Text(state.summaryPreview ?? "Saved & summarized")
                         .font(.footnote)
                         .foregroundStyle(WidgetTheme.primaryText)
                         .lineLimit(2)
@@ -173,7 +178,7 @@ private struct ExpandedBottom: View {
     }
 }
 
-/// Notes list revealed when the user long-presses the minimized Dynamic Island.
+/// Summarized notes with a ▶ control on the right to play the voice memo.
 private struct NotesList: View {
     let notes: [IslandNotePreview]
 
@@ -182,36 +187,65 @@ private struct NotesList: View {
             HStack(spacing: 8) {
                 Image(systemName: "note.text")
                     .foregroundStyle(WidgetTheme.secondaryText)
-                Text("No notes yet — capture with Action Button or Camera")
+                Text("Hold Action Button to capture a voice note")
                     .font(.caption2)
                     .foregroundStyle(WidgetTheme.secondaryText)
                     .lineLimit(2)
                 Spacer(minLength: 0)
             }
         } else {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 ForEach(notes.prefix(4)) { note in
-                    Button(intent: OpenIslandNoteIntent(noteID: note.id)) {
-                        HStack(spacing: 8) {
-                            Image(systemName: note.hasVideo ? "video.fill" : "waveform")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(WidgetTheme.transcript)
-                                .frame(width: 18)
-                            Text(note.listLine)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(WidgetTheme.primaryText)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(WidgetTheme.secondaryText)
-                        }
-                        .padding(.vertical, 3)
-                    }
-                    .buttonStyle(.plain)
+                    NoteRow(note: note)
                 }
             }
         }
+    }
+}
+
+private struct NoteRow: View {
+    let note: IslandNotePreview
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // Tap summary → open the full note.
+            Button(intent: OpenIslandNoteIntent(noteID: note.id)) {
+                HStack(spacing: 8) {
+                    Image(systemName: note.hasVideo ? "video.fill" : "text.alignleft")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(WidgetTheme.transcript)
+                        .frame(width: 16)
+                    Text(note.listLine)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(WidgetTheme.primaryText)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .buttonStyle(.plain)
+
+            // ▶ play voice audio for this summarized note.
+            if note.canPlayAudio {
+                Button(intent: PlayVoiceNoteIntent(noteID: note.id)) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(WidgetTheme.transcript.opacity(0.9), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Play voice note")
+            } else if note.hasVideo {
+                Button(intent: OpenIslandNoteIntent(noteID: note.id)) {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(WidgetTheme.success)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open video note")
+            }
+        }
+        .padding(.vertical, 3)
     }
 }
 
@@ -242,7 +276,6 @@ private struct CaptureActionButtons: View {
     }
 }
 
-/// Animated waveform bars for the Dynamic Island (matches in-app PulsingWaveform).
 private struct LiveWaveformBars: View {
     var barCount: Int = 7
 
@@ -267,13 +300,20 @@ private struct LiveWaveformBars: View {
 }
 
 private struct StopButton: View {
+    var label: String = "Stop"
+
     var body: some View {
         Button(intent: StopRecordingIntent()) {
-            Image(systemName: "stop.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.white)
-                .padding(8)
-                .background(WidgetTheme.recording, in: Circle())
+            HStack(spacing: 4) {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 11, weight: .bold))
+                Text(label)
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(WidgetTheme.recording, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -304,7 +344,11 @@ private struct LockScreenView: View {
             if state.phase == .notes || state.phase == .saved || state.phase == .idle {
                 NotesList(notes: state.recentNotes)
             } else if state.phase == .recording {
-                CaptureActionButtons(selected: state.selectedAction)
+                HStack {
+                    CaptureActionButtons(selected: state.selectedAction)
+                    Spacer()
+                    StopButton(label: "Save")
+                }
             }
         }
         .padding(16)
@@ -312,22 +356,19 @@ private struct LockScreenView: View {
 
     private var subtitle: String {
         switch state.phase {
-        case .idle: "Ready"
-        case .recording: state.transcriptPreview ?? "Listening…"
-        case .processing: "Synthesizing your note…"
-        case .saved: state.summaryPreview ?? "Saved to Waki"
-        case .notes: "Hold the Island for your notes"
+        case .idle: "Tap to browse notes"
+        case .recording: state.transcriptPreview ?? "Recording — press Action Button again to save"
+        case .processing: "Saving audio & summarizing…"
+        case .saved: state.summaryPreview ?? "Saved & summarized"
+        case .notes: "Summaries · tap ▶ to play voice"
         }
     }
 
     @ViewBuilder private var trailing: some View {
         switch state.phase {
         case .recording:
-            VStack(spacing: 6) {
-                LiveWaveformBars()
-                    .frame(width: 48, height: 18)
-                StopButton()
-            }
+            LiveWaveformBars()
+                .frame(width: 48, height: 18)
         case .processing:
             ProgressView().tint(WidgetTheme.processing)
         case .saved:

@@ -22,6 +22,19 @@ struct WakiApp: App {
         WindowGroup {
             RootView()
                 .environment(CaptureCoordinator.shared)
+                .overlay(alignment: .top) {
+                    if let banner = AppNavigation.shared.playbackBanner {
+                        Text(banner)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .padding(.top, 56)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(.spring(duration: 0.35), value: AppNavigation.shared.playbackBanner)
                 .task {
                     CaptureCoordinator.shared.configure(modelContext: modelContainer.mainContext)
                     WakiModelContainer.seedSampleDataIfNeeded(modelContainer.mainContext)
@@ -29,7 +42,7 @@ struct WakiApp: App {
                     NotificationManager.shared.configure()
                     _ = await NotificationManager.shared.requestAuthorization()
                     _ = await CaptureAuthorization.requestAll()
-                    AppNavigation.shared.drainPendingLaunches()
+                    AppNavigation.shared.drainPendingLaunches(modelContext: modelContainer.mainContext)
                     await importer.observe()
                 }
                 .onOpenURL { url in
@@ -43,7 +56,7 @@ struct WakiApp: App {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 CaptureCommandBridge.shared.drainPendingCommand()
-                AppNavigation.shared.drainPendingLaunches()
+                AppNavigation.shared.drainPendingLaunches(modelContext: modelContainer.mainContext)
             }
         }
     }

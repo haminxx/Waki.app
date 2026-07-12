@@ -57,6 +57,21 @@ enum AppNavigationBridge {
         return id
     }
 
+    // MARK: Voice playback from Island ▶
+
+    private static let playNoteKey = "WakiPendingPlayNoteID"
+
+    static func requestPlayNote(id: UUID) {
+        AppGroup.sharedDefaults.set(id.uuidString, forKey: playNoteKey)
+    }
+
+    static func consumePlayNoteID() -> UUID? {
+        guard let raw = AppGroup.sharedDefaults.string(forKey: playNoteKey),
+              let id = UUID(uuidString: raw) else { return nil }
+        AppGroup.sharedDefaults.removeObject(forKey: playNoteKey)
+        return id
+    }
+
     // MARK: Notes cache for Dynamic Island (widget process can't query SwiftData)
 
     static func saveIslandNotes(_ notes: [IslandNotePreview]) {
@@ -73,12 +88,15 @@ enum AppNavigationBridge {
     }
 }
 
-/// Compact note row shown when the Dynamic Island is long-pressed / expanded.
+/// Compact note row shown when the Dynamic Island is expanded / long-pressed.
 struct IslandNotePreview: Codable, Hashable, Identifiable, Sendable {
     var id: UUID
     var title: String
     var detail: String
     var hasVideo: Bool
+    var hasAudio: Bool
+    /// Relative path under App Group media dir, for Island ▶ playback.
+    var mediaPath: String?
     var createdAt: Date
 
     init(
@@ -86,19 +104,29 @@ struct IslandNotePreview: Codable, Hashable, Identifiable, Sendable {
         title: String,
         detail: String = "",
         hasVideo: Bool = false,
+        hasAudio: Bool = false,
+        mediaPath: String? = nil,
         createdAt: Date = .now
     ) {
         self.id = id
         self.title = title
         self.detail = detail
         self.hasVideo = hasVideo
+        self.hasAudio = hasAudio
+        self.mediaPath = mediaPath
         self.createdAt = createdAt
     }
 
-    /// Short relative-friendly line for the Island list.
+    /// Short summarized line for the Island list.
     var listLine: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return hasVideo ? "Video note" : "Voice note" }
-        return String(trimmed.prefix(48))
+        if trimmed.isEmpty {
+            if hasVideo { return "Video note" }
+            if hasAudio { return "Voice note" }
+            return "Note"
+        }
+        return String(trimmed.prefix(52))
     }
+
+    var canPlayAudio: Bool { hasAudio && mediaPath != nil }
 }

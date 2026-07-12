@@ -27,6 +27,8 @@ final class CaptureCoordinator {
         CaptureCommandBridge.shared.handler = { [weak self] command in
             switch command {
             case .toggleAudio: self?.toggleAudioRecording()
+            case .startAudio: self?.startAudioRecording()
+            case .stopAudio: self?.stopAudioRecording()
             }
         }
 
@@ -234,8 +236,8 @@ final class CaptureCoordinator {
         refreshIslandNotes()
         liveActivity.update(phase: .saved, summary: summary, transcript: liveTranscript)
 
-        // Brief "Saved" state, then keep a compact Island so long-press reveals notes.
-        try? await Task.sleep(for: .seconds(1.6))
+        // Brief "Saved", then return to notes list on the Island (tap to expand + play).
+        try? await Task.sleep(for: .seconds(1.2))
         liveActivity.presentNotesList(summary: summary)
         setPhase(.idle)
         liveTranscript = ""

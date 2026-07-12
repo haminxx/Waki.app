@@ -79,6 +79,8 @@ extension MemoNote {
             title: cleaned,
             detail: transcript,
             hasVideo: hasVideo,
+            hasAudio: hasAudio,
+            mediaPath: hasAudio ? mediaPath : nil,
             createdAt: createdAt
         )
     }

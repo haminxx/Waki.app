@@ -1,5 +1,6 @@
 import SwiftUI
 import Observation
+import SwiftData
 
 /// In-process navigation for Camera Control deep links and Island note opens.
 @MainActor
@@ -12,6 +13,8 @@ final class AppNavigation {
     var autoStartRecording = false
     /// Optional note to focus after opening the Notes tab from the Island.
     var focusNoteID: UUID?
+    /// Banner text while a voice memo from the Island is playing.
+    var playbackBanner: String?
 
     private init() {}
 
@@ -21,19 +24,33 @@ final class AppNavigation {
         autoStartRecording = true
     }
 
-    func consumeAutoStartRecording() -> Bool {
-        guard autoStartRecording else { return false }
-        autoStartRecording = false
-        return true
-    }
-
     func openNote(id: UUID) {
         focusNoteID = id
         tab = .notes
     }
 
+    func playVoiceNote(id: UUID, context: ModelContext) {
+        tab = .notes
+        VoiceNotePlayer.shared.playNote(id: id, context: context)
+        playbackBanner = "Playing voice note…"
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if playbackBanner == "Playing voice note…" {
+                playbackBanner = nil
+            }
+        }
+    }
+
     /// Drain App Group flags written by intents / Locked Capture extension.
-    func drainPendingLaunches() {
+    func drainPendingLaunches(modelContext: ModelContext? = nil) {
+        if let playID = AppNavigationBridge.consumePlayNoteID() {
+            if let modelContext {
+                playVoiceNote(id: playID, context: modelContext)
+            } else {
+                AppNavigationBridge.requestPlayNote(id: playID)
+            }
+            return
+        }
         if AppNavigationBridge.consumeCameraAndRecord() {
             openCameraAndStartRecording()
             return
