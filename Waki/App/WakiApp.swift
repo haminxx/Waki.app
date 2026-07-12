@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import LockedCameraCapture
 
 @main
 struct WakiApp: App {
@@ -14,6 +15,7 @@ struct WakiApp: App {
         // Touch the coordinator early so it registers the intent bridge handler
         // as soon as the process launches (important for background intents).
         _ = CaptureCoordinator.shared
+        _ = AppNavigation.shared
     }
 
     var body: some Scene {
@@ -23,17 +25,38 @@ struct WakiApp: App {
                 .task {
                     CaptureCoordinator.shared.configure(modelContext: modelContainer.mainContext)
                     WakiModelContainer.seedSampleDataIfNeeded(modelContainer.mainContext)
+                    CaptureCoordinator.shared.refreshIslandNotes()
                     NotificationManager.shared.configure()
                     _ = await NotificationManager.shared.requestAuthorization()
                     _ = await CaptureAuthorization.requestAll()
+                    AppNavigation.shared.drainPendingLaunches()
                     await importer.observe()
+                }
+                .onOpenURL { url in
+                    handleOpenURL(url)
+                }
+                .onContinueUserActivity(NSUserActivityTypeLockedCameraCapture) { _ in
+                    AppNavigation.shared.openCameraAndStartRecording()
                 }
         }
         .modelContainer(modelContainer)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 CaptureCommandBridge.shared.drainPendingCommand()
+                AppNavigation.shared.drainPendingLaunches()
             }
+        }
+    }
+
+    private func handleOpenURL(_ url: URL) {
+        guard url.scheme == "waki" else { return }
+        switch url.host {
+        case "camera":
+            AppNavigation.shared.openCameraAndStartRecording()
+        case "notes":
+            AppNavigation.shared.tab = .notes
+        default:
+            AppNavigation.shared.tab = .notes
         }
     }
 }

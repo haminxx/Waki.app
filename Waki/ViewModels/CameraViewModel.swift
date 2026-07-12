@@ -45,6 +45,12 @@ final class CameraViewModel {
         }
     }
 
+    /// Starts recording if idle — used by Camera Control auto-start.
+    func startRecordingImmediately() {
+        guard !isRecording else { return }
+        startRecording()
+    }
+
     private func startRecording() {
         cameraSession.startRecording { [weak self] result in
             guard let self else { return }

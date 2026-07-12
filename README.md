@@ -151,24 +151,24 @@ Config/           xcconfig (Shared + Secrets)
 ### Action Button → Dynamic Island → note
 
 1. In **Settings → Action Button**, choose **Shortcut → Start Waki Recording**.
-2. Press the Action Button once: the Dynamic Island expands, microphone capture
-   starts, and live on-device STT streams into the Island.
-3. While recording, tap **Reminder / Task / Request** on the Island (optional),
-   or tap the red **Stop** control.
-4. Press the Action Button again (or Stop): audio is transcribed (Whisper),
-   summarized by the LLM, and saved as a `MemoNote` you can reopen from **Notes**.
+2. Press the Action Button once: the Dynamic Island expands with live STT plus
+   Reminder / Task / Request / Stop controls.
+3. Press again (or Stop): audio is transcribed (Whisper), summarized by the LLM,
+   and saved as a `MemoNote`.
+4. The Island stays compact afterward — **long-press / hold** the minimized
+   Island to expand and see your **notes list**; tap a row to open that note.
 
 > iOS Action Button → Shortcut is a single activation, not a continuous hold.
 > The Island is the extended “hold” surface while you speak.
 
-### Camera tab → video loop + summary
+### Camera Control → Camera tab → record now
 
-1. Open the **Camera** tab (center) or the Camera tile on Notes — you land
-   directly on the camera screen.
-2. Record: video + voice are captured together.
-3. On stop, Waki compresses a muted looping `.mp4`, transcribes the audio, and
-   saves the AI summary with the clip.
-4. Revisit from **Notes → Captures**: tap a card for the looping video + note.
+1. In **Settings → Camera → Camera Control**, choose **Waki** (iPhone 16+).
+2. Press Camera Control: Waki opens on the **Camera** tab and **starts recording immediately**.
+3. Speak while recording. Stop to save a muted looping `.mp4` + AI summary.
+4. If speech mentions a time, a rich notification is scheduled with that looping clip.
+
+Lock Screen launches still hand off into the same Camera tab + auto-record path.
 
 ### Time mentioned → rich notification
 

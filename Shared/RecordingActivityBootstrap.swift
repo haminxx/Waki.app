@@ -15,7 +15,8 @@ enum RecordingActivityBootstrap {
             phase: .recording,
             transcriptPreview: transcript.map { String($0.prefix(160)) },
             selectedAction: CaptureActionBridge.shared.selectedAction,
-            startedAt: Date.now
+            startedAt: Date.now,
+            recentNotes: AppNavigationBridge.loadIslandNotes()
         )
 
         if let existing = Activity<RecordingActivityAttributes>.activities.first {

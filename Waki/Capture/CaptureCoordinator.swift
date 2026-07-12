@@ -40,6 +40,7 @@ final class CaptureCoordinator {
     func configure(modelContext: ModelContext) {
         self.modelContext = modelContext
         CaptureCommandBridge.shared.drainPendingCommand()
+        refreshIslandNotes()
     }
 
     private var resolvedContext: ModelContext {
@@ -230,12 +231,25 @@ final class CaptureCoordinator {
     private func finish(summary: String?) async {
         lastSavedSummary = summary
         setPhase(.saved)
+        refreshIslandNotes()
         liveActivity.update(phase: .saved, summary: summary, transcript: liveTranscript)
 
-        try? await Task.sleep(for: .seconds(2.0))
-        await liveActivity.end()
+        // Brief "Saved" state, then keep a compact Island so long-press reveals notes.
+        try? await Task.sleep(for: .seconds(1.6))
+        liveActivity.presentNotesList(summary: summary)
         setPhase(.idle)
         liveTranscript = ""
+    }
+
+    /// Pushes recent SwiftData notes into the Live Activity content state.
+    func refreshIslandNotes() {
+        let context = resolvedContext
+        let descriptor = FetchDescriptor<MemoNote>(
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        let notes = (try? context.fetch(descriptor)) ?? []
+        let previews = notes.prefix(5).map { $0.islandPreview }
+        liveActivity.publishNotes(Array(previews))
     }
 
     private func startTranscriptPolling() {

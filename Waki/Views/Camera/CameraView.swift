@@ -2,13 +2,20 @@ import SwiftUI
 import AVKit
 
 /// Full-bleed camera capture screen. Center tab of the app, and the destination
-/// when opening via the Camera tile or Camera Control hardware.
+/// when opening via Camera Control — which also auto-starts recording.
 struct CameraView: View {
     var embedded: Bool = false
+    /// When true on appear, recording begins as soon as the session is ready.
+    @Binding var shouldAutoStart: Bool
 
     @Environment(\.dismiss) private var dismiss
     @Environment(CaptureCoordinator.self) private var capture
     @State private var model = CameraViewModel()
+
+    init(embedded: Bool = false, shouldAutoStart: Binding<Bool> = .constant(false)) {
+        self.embedded = embedded
+        self._shouldAutoStart = shouldAutoStart
+    }
 
     var body: some View {
         ZStack {
@@ -34,12 +41,31 @@ struct CameraView: View {
             }
         }
         .statusBarHidden()
-        .task { await model.onAppear() }
+        .task { await prepareAndMaybeAutoStart() }
+        .onChange(of: shouldAutoStart) { _, pending in
+            if pending {
+                Task { await beginAutoStartIfNeeded() }
+            }
+        }
         .onDisappear { model.onDisappear() }
         .onChange(of: model.didFinish) { _, finished in
             if finished && !embedded { dismiss() }
         }
         .animation(Motion.standard, value: capture.phase)
+    }
+
+    private func prepareAndMaybeAutoStart() async {
+        await model.onAppear()
+        await beginAutoStartIfNeeded()
+    }
+
+    private func beginAutoStartIfNeeded() async {
+        guard shouldAutoStart else { return }
+        shouldAutoStart = false
+        guard model.isAuthorized, !model.isRecording else { return }
+        // Brief warm-up so AVCaptureSession is running before we hit record.
+        try? await Task.sleep(for: .milliseconds(350))
+        model.startRecordingImmediately()
     }
 
     // MARK: Overlay
@@ -49,12 +75,13 @@ struct CameraView: View {
             topBar
             Spacer()
             VStack(spacing: 12) {
-                Text("Speak while recording — Waki summarizes your voice with the video loop.")
+                Text(model.isRecording
+                     ? "Recording — speak now. Stop to save a looping clip + summary."
+                     : "Camera Control opens here and records immediately.")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
-                    .opacity(model.isRecording ? 1 : 0.55)
 
                 shutter
             }
@@ -161,6 +188,6 @@ struct CameraView: View {
 }
 
 #Preview {
-    CameraView(embedded: true)
+    CameraView(embedded: true, shouldAutoStart: .constant(true))
         .environment(CaptureCoordinator.shared)
 }

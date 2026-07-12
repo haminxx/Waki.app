@@ -5,11 +5,13 @@ import SwiftData
 /// revisit summarized notes with their looping video clips.
 struct FeedView: View {
     @Binding var selectedTab: AppTab
+    @Binding var focusNoteID: UUID?
 
     @Environment(\.modelContext) private var modelContext
     @Environment(CaptureCoordinator.self) private var capture
     @Query(sort: \MemoNote.createdAt, order: .reverse) private var notes: [MemoNote]
     @State private var model = FeedViewModel()
+    @State private var path = NavigationPath()
 
     private var isLive: Bool {
         capture.isRecordingAudio || UserPreferences.showTodoLiveActivity && model.activeTodo(from: notes) != nil
@@ -21,7 +23,7 @@ struct FeedView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 14) {
                     LiveStatusBar(
@@ -50,6 +52,29 @@ struct FeedView: View {
             }
             .scrollIndicators(.hidden)
             .navigationBarHidden(true)
+            .navigationDestination(for: UUID.self) { id in
+                if let note = notes.first(where: { $0.id == id }) {
+                    NoteDetailView(note: note)
+                } else {
+                    Text("Note unavailable")
+                        .foregroundStyle(Theme.Palette.secondaryText)
+                }
+            }
+        }
+        .onChange(of: focusNoteID) { _, id in
+            guard let id else { return }
+            path.append(id)
+            focusNoteID = nil
+        }
+        .onChange(of: notes.count) { _, _ in
+            capture.refreshIslandNotes()
+        }
+        .onAppear {
+            capture.refreshIslandNotes()
+            if let id = focusNoteID {
+                path.append(id)
+                focusNoteID = nil
+            }
         }
     }
 
@@ -248,9 +273,7 @@ struct FeedView: View {
                 spacing: 10
             ) {
                 ForEach(libraryNotes, id: \.id) { note in
-                    NavigationLink {
-                        NoteDetailView(note: note)
-                    } label: {
+                    NavigationLink(value: note.id) {
                         CaptureCard(note: note)
                     }
                     .buttonStyle(.plain)
@@ -378,7 +401,7 @@ private struct TodoRow: View {
 }
 
 #Preview {
-    FeedView(selectedTab: .constant(.notes))
+    FeedView(selectedTab: .constant(.notes), focusNoteID: .constant(nil))
         .environment(CaptureCoordinator.shared)
         .modelContainer(WakiModelContainer.preview())
         .background(Theme.Palette.background)

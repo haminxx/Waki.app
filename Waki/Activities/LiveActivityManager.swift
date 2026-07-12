@@ -8,6 +8,8 @@ import ActivityKit
 final class LiveActivityManager {
     private var activity: Activity<RecordingActivityAttributes>?
     private var startedAt: Date = .now
+    private var recentNotes: [IslandNotePreview] = AppNavigationBridge.loadIslandNotes()
+    private var notesDismissTask: Task<Void, Never>?
 
     var isActive: Bool { activity != nil }
 
@@ -18,7 +20,27 @@ final class LiveActivityManager {
         if let existing = Activity<RecordingActivityAttributes>.activities.first {
             activity = existing
             startedAt = existing.content.state.startedAt
+            if !existing.content.state.recentNotes.isEmpty {
+                recentNotes = existing.content.state.recentNotes
+            }
         }
+    }
+
+    /// Publishes the latest notes so a long-press on the compact Island can list them.
+    func publishNotes(_ notes: [IslandNotePreview]) {
+        recentNotes = Array(notes.prefix(5))
+        AppNavigationBridge.saveIslandNotes(recentNotes)
+
+        adoptExistingIfNeeded()
+        if activity == nil {
+            guard !recentNotes.isEmpty else { return }
+            start(phase: .notes)
+            return
+        }
+
+        let current = activity?.content.state.phase
+        let keepPhase = (current == .recording || current == .processing) ? current! : CapturePhase.notes
+        update(phase: keepPhase)
     }
 
     /// Starts a new Live Activity in the given phase (typically `.recording`).
@@ -28,6 +50,7 @@ final class LiveActivityManager {
             return
         }
 
+        notesDismissTask?.cancel()
         adoptExistingIfNeeded()
 
         guard activity == nil else {
@@ -37,10 +60,9 @@ final class LiveActivityManager {
 
         startedAt = .now
         let attributes = RecordingActivityAttributes()
-        let state = RecordingActivityAttributes.State(
+        let state = makeState(
             phase: phase,
-            selectedAction: selectedAction ?? CaptureActionBridge.shared.selectedAction,
-            startedAt: startedAt
+            selectedAction: selectedAction ?? CaptureActionBridge.shared.selectedAction
         )
         do {
             activity = try Activity.request(
@@ -61,26 +83,31 @@ final class LiveActivityManager {
     ) {
         adoptExistingIfNeeded()
         guard let activity else {
-            if phase == .recording { start(phase: phase, selectedAction: selectedAction) }
+            if phase == .recording || phase == .notes {
+                start(phase: phase, selectedAction: selectedAction)
+            }
             return
         }
-        let preview = summary.map { String($0.prefix(80)) }
-        let transcriptPreview = transcript.map { String($0.prefix(160)) }
-        let action = selectedAction ?? CaptureActionBridge.shared.selectedAction
-        let state = RecordingActivityAttributes.State(
+        let state = makeState(
             phase: phase,
-            summaryPreview: preview,
-            transcriptPreview: transcriptPreview,
-            selectedAction: action,
-            startedAt: startedAt
+            summary: summary,
+            transcript: transcript,
+            selectedAction: selectedAction
         )
         Task {
             await activity.update(.init(state: state, staleDate: nil))
         }
     }
 
+    /// After a save, keep the Island alive in `.notes` so long-press shows the list.
+    func presentNotesList(summary: String?) {
+        update(phase: .notes, summary: summary)
+        scheduleNotesDismiss()
+    }
+
     /// Ends and dismisses the current activity.
     func end() async {
+        notesDismissTask?.cancel()
         adoptExistingIfNeeded()
         guard let activity else {
             RecordingActivityBootstrap.endAll()
@@ -88,5 +115,31 @@ final class LiveActivityManager {
         }
         await activity.end(nil, dismissalPolicy: .immediate)
         self.activity = nil
+    }
+
+    private func makeState(
+        phase: CapturePhase,
+        summary: String? = nil,
+        transcript: String? = nil,
+        selectedAction: CaptureAction? = nil
+    ) -> RecordingActivityAttributes.State {
+        RecordingActivityAttributes.State(
+            phase: phase,
+            summaryPreview: summary.map { String($0.prefix(80)) },
+            transcriptPreview: transcript.map { String($0.prefix(160)) },
+            selectedAction: selectedAction ?? CaptureActionBridge.shared.selectedAction,
+            startedAt: startedAt,
+            recentNotes: recentNotes
+        )
+    }
+
+    private func scheduleNotesDismiss() {
+        notesDismissTask?.cancel()
+        notesDismissTask = Task {
+            // Keep the compact Island around so the user can long-press for notes.
+            try? await Task.sleep(for: .seconds(120))
+            guard !Task.isCancelled else { return }
+            await end()
+        }
     }
 }

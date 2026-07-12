@@ -2,18 +2,17 @@ import SwiftUI
 import AVKit
 import LockedCameraCapture
 
-/// The camera UI shown when the extension launches from the Lock Screen / Camera
-/// Control. It MUST present a live camera and adopt capture events, otherwise the
-/// system terminates the extension within seconds.
+/// Lock Screen / Camera Control entry UI. As soon as the extension is ready it
+/// hands off to the main app's Camera tab and requests auto-start recording so
+/// the clip becomes a looping video for rich notifications.
 struct LockedCaptureView: View {
     let session: LockedCameraCaptureSession
 
     @StateObject private var camera: LockedCaptureCamera
+    @State private var didHandoff = false
 
     init(session: LockedCameraCaptureSession) {
         self.session = session
-        // Record directly into the session content directory; iOS forwards these
-        // files to the main app via LockedCameraCaptureManager.sessionContentUpdates.
         let dir = session.sessionContentURL
         _camera = StateObject(wrappedValue: LockedCaptureCamera(outputDirectory: dir))
     }
@@ -28,13 +27,19 @@ struct LockedCaptureView: View {
                     if event.phase == .ended { handleCapture() }
                 }
 
-            VStack {
+            VStack(spacing: 16) {
                 Spacer()
+                Text(didHandoff ? "Opening Waki Camera…" : "Camera Control")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.85))
                 shutter
             }
             .padding(.bottom, 36)
         }
-        .task { camera.configureAndStart() }
+        .task {
+            camera.configureAndStart()
+            await handoffToAppCamera()
+        }
         .onDisappear { camera.stop() }
     }
 
@@ -52,12 +57,32 @@ struct LockedCaptureView: View {
         .animation(.spring(duration: 0.4, bounce: 0.3), value: camera.isRecording)
     }
 
+    /// Preferred Camera Control path: unlock → main app Camera tab → record now.
+    private func handoffToAppCamera() async {
+        guard !didHandoff else { return }
+        didHandoff = true
+        AppNavigationBridge.requestCameraAndRecord()
+        do {
+            let activity = NSUserActivity(activityType: NSUserActivityTypeLockedCameraCapture)
+            activity.title = "Waki Camera"
+            activity.userInfo = ["waki.action": "cameraRecord"]
+            try await session.openApplication(for: activity)
+        } catch {
+            print("[LockedCapture] openApplication failed: \(error)")
+            // Fall back to in-extension recording if the app can't open.
+            didHandoff = false
+        }
+    }
+
     private func handleCapture() {
         camera.toggleRecording { url in
             guard url != nil else { return }
-            // Recording finished and now lives in the session content directory.
-            // Hand control to the main app to run the (network-bound) pipeline.
-            Task { try? await session.openApplication(for: WakiCaptureIntent()) }
+            AppNavigationBridge.requestCameraAndRecord()
+            Task {
+                let activity = NSUserActivity(activityType: NSUserActivityTypeLockedCameraCapture)
+                activity.userInfo = ["waki.action": "cameraRecord"]
+                try? await session.openApplication(for: activity)
+            }
         }
     }
 }
